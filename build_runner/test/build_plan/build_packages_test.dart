@@ -268,6 +268,40 @@ void main() {
       });
     });
 
+    group('pubspec changed since pub get', () {
+      test('uses dependencies from the last pub get', () async {
+        final pubspecs = await Pubspecs.load();
+        final tester = BuildRunnerTester(pubspecs);
+        final tempDirectory = tester.tempDirectory.path;
+
+        tester.writePackage(
+          name: 'root_pkg',
+          files: {},
+          pathDependencies: ['a'],
+        );
+        tester.writePackage(name: 'a', files: {});
+        tester.writePackage(name: 'unfetched_pkg', files: {});
+        await tester.run('root_pkg', 'dart pub get');
+        tester.update(
+          'root_pkg/pubspec.yaml',
+          (pubspec) => pubspec.replaceFirst(
+            'dependencies:\n',
+            'dependencies:\n  unfetched_pkg:\n    path: ../unfetched_pkg\n',
+          ),
+        );
+
+        final buildPackages = await BuildPackages.forPaths(
+          BuildPaths.load(
+            p.join(tempDirectory, 'root_pkg'),
+            buildWorkspace: false,
+          ),
+        );
+
+        expect(buildPackages['root_pkg']!.dependencies, ['a']);
+        expect(buildPackages['unfetched_pkg'], isNull);
+      });
+    });
+
     group('package with flutter dependencies', () {
       final withFlutterDeps = p.absolute('test/fixtures/flutter_pkg');
 

@@ -86,6 +86,11 @@ class BuildPackagesLoader {
     );
     final fixedPackages = _parseFixedPackages(pubspecLockFile);
 
+    // `pubspec.yaml` may name dependencies that are not yet in
+    // `package_config.json` because `pub get` has not run since; leave them
+    // out until it has.
+    final packageNames = {for (final config in packageConfigs) config.name};
+
     final buildPackages = MapBuilder<String, BuildPackage>();
     for (final packageConfig in packageConfigs) {
       final isInBuild = packagesInBuild.contains(packageConfig.name);
@@ -95,7 +100,7 @@ class BuildPackagesLoader {
       final dependencies = _depsFromYaml(
         packagePubspec,
         loadDevDependencies: isInBuild,
-      );
+      ).where(packageNames.contains).toList();
       buildPackages[packageConfig.name] = BuildPackage(
         name: packageConfig.name,
         path: packageConfig.root.toFilePath(),

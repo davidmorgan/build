@@ -19,6 +19,9 @@
 - Fix the progress display overwriting terminal lines above it when a line
   with an input path hyperlink wraps.
   [#5267](https://github.com/dart-lang/build/issues/5267)
+- Bug fix: `watch` no longer exits if `pubspec.yaml` gains a dependency
+  before `pub get` runs. The new dependency is used once `pub get` has run.
+  [#5292](https://github.com/dart-lang/build/issues/5292)
 
 ## 2.17.1
 
