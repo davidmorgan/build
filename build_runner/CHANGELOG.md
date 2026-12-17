@@ -19,6 +19,10 @@
 - Fix the progress display overwriting terminal lines above it when a line
   with an input path hyperlink wraps.
   [#5267](https://github.com/dart-lang/build/issues/5267)
+- Bug fix: `watch`, `serve` and `daemon` no longer hang if `build.yaml` or a
+  build config override becomes invalid. The build fails with the parse
+  error, and the next valid change builds again, including changes made
+  while the config was invalid.
 
 ## 2.17.1
 

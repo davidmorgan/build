@@ -42,6 +42,7 @@ sealed class AbstractBuilderDefinition {
       buildPackages: buildPackages,
       readerWriter: readerWriter,
       configKey: null,
+      skipInvalid: true,
     );
 
     Future<build_config.BuildConfig> packageBuildConfig(

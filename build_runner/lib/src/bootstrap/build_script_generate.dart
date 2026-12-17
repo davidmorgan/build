@@ -66,6 +66,7 @@ Future<BuilderFactoriesExpressions> loadBuilderFactories({
     buildPackages: buildPackages,
     readerWriter: readerWriter,
     configKey: null,
+    skipInvalid: true,
   );
   Future<BuildConfig> packageBuildConfig(String packageName) async {
     if (overrides.containsKey(packageName)) {

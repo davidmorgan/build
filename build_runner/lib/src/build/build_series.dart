@@ -17,6 +17,7 @@ import '../build_plan/output_strategy.dart';
 import '../commands/watch/asset_change.dart';
 import '../commands/watch/filtered_changes.dart';
 import '../constants.dart';
+import '../exceptions.dart';
 import '../io/asset_tracker.dart';
 import '../io/build_output_reader.dart';
 import '../io/create_merged_dir.dart';
@@ -65,6 +66,10 @@ class BuildSeries {
   /// Whether the next build is the first build.
   bool firstBuild = true;
 
+  /// Whether the last reload of the build plan failed.
+  ///
+  /// If so, every build retries the reload until it succeeds.
+  bool _reloadFailed = false;
   BuildSeries._({required BuildPlan buildPlan}) : _buildPlan = buildPlan;
 
   factory BuildSeries(BuildPlan buildPlan) {
@@ -281,8 +286,23 @@ class BuildSeries {
       }
     }
 
-    if (updates.any(_isBuildConfiguration)) {
-      _buildPlan = await _buildPlan.reload();
+    // Reloading can log errors, so start the build's log first.
+    var buildLogStarted = false;
+    var reloaded = false;
+    if (_reloadFailed || updates.any(_isBuildConfiguration)) {
+      if (!firstBuild) {
+        buildLog.nextBuild();
+        buildLogStarted = true;
+      }
+      try {
+        _buildPlan = await _buildPlan.reload();
+        _reloadFailed = false;
+        reloaded = true;
+      } on CannotBuildException {
+        // A message has already been logged.
+        _reloadFailed = true;
+        return _failForReload();
+      }
       // A config change might have caused new builders to be needed, which
       // needs a restart to change the build script.
       if (_buildPlan.buildSpec.restartIsNeeded) {
@@ -304,11 +324,15 @@ class BuildSeries {
     final previousResult = await _currentBuildResult;
 
     if (!firstBuild || updates.isNotEmpty) {
-      final filesToCheck = <AssetFile>{
-        for (final id in updates) AssetFile.atPackagePath(id),
-        for (final id in updates) AssetFile.inArtifactTree(id),
-      };
-      _buildPlan = await _buildPlan.updateForFileChanges(filesToCheck);
+      // A reload already compared every file on disk with the previous
+      // build, including changes that are not in `updates` because an
+      // earlier reload failed.
+      if (!reloaded) {
+        _buildPlan = await _buildPlan.updateForFileChanges({
+          for (final id in updates) AssetFile.atPackagePath(id),
+          for (final id in updates) AssetFile.inArtifactTree(id),
+        });
+      }
 
       // The scan found nothing that can affect any output, so there is no
       // build to run. Keep the updated plan: it holds the content that was
@@ -325,13 +349,14 @@ class BuildSeries {
           previousResult.status == BuildStatus.success &&
           !buildDirsOrFiltersChanged &&
           _buildPlan.outputsAreUpToDate) {
+        if (buildLogStarted) buildLog.finishBuild(result: true, outputs: 0);
         return previousResult.outputs.isEmpty
             ? previousResult
             : previousResult.copyWith(outputs: BuiltList());
       }
     }
 
-    if (!firstBuild) buildLog.nextBuild();
+    if (!firstBuild && !buildLogStarted) buildLog.nextBuild();
 
     final build = Build(
       buildPlan: _buildPlan,
@@ -345,6 +370,22 @@ class BuildSeries {
       previousReader: previousReader,
     );
     final result = await _currentBuildResult!;
+    _buildResultsController.add(result);
+    return result;
+  }
+
+  /// Reports a failed build because the build plan could not be reloaded.
+  ///
+  /// The previous build output is kept so that `serve` can still serve it.
+  Future<BuildResult> _failForReload() async {
+    firstBuild = false;
+    final previousResult = await _currentBuildResult;
+    final result = BuildResult(
+      status: BuildStatus.failure,
+      buildOutputReader: previousResult?.buildOutputReader,
+      errors: buildLog.finishBuild(result: false, outputs: 0),
+    );
+    _currentBuildResult = Future.value(result);
     _buildResultsController.add(result);
     return result;
   }

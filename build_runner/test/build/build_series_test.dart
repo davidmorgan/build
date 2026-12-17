@@ -498,6 +498,38 @@ void main() {
       });
     });
 
+    group('reload', () {
+      final configId = AssetId('a', 'build.yaml');
+
+      test('fails the build if build.yaml is invalid, then recovers', () async {
+        final series = BuildSeries(buildPlan);
+        expect(
+          (await series.run({}, recentlyBootstrapped: true)).status,
+          BuildStatus.success,
+        );
+
+        await readerWriter.writeAsString(configId, 'targets: [1]');
+        expect(
+          (await series.run({configId}, recentlyBootstrapped: false)).status,
+          BuildStatus.failure,
+        );
+
+        // A change while the config is invalid also fails, without building.
+        await readerWriter.writeAsString(assetId, '// a.dart updated');
+        final whileInvalid = await series.run({
+          assetId,
+        }, recentlyBootstrapped: false);
+        expect(whileInvalid.status, BuildStatus.failure);
+        expect(whileInvalid.outputs, isEmpty);
+
+        // Fixing the config builds the change made while it was invalid.
+        await readerWriter.writeAsString(configId, '# fixed');
+        final fixed = await series.run({configId}, recentlyBootstrapped: false);
+        expect(fixed.status, BuildStatus.success);
+        expect(fixed.outputs, contains(outputId));
+      });
+    });
+
     group('currentBuildResult', () {
       test('completes with early exit result when build configuration requires '
           'restart', () async {

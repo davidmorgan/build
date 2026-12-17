@@ -107,7 +107,7 @@ class BuildConfigs {
         testingOverrides?.buildConfig ??
         (readerWriter == null
             ? null
-            : await findBuildConfigOverrides(
+            : await _findBuildConfigOverrides(
                 buildPackages: buildPackages,
                 readerWriter: readerWriter,
                 configKey: configKey,
@@ -283,15 +283,43 @@ Future<BuildConfig> _packageBuildConfig(
   }
 }
 
+/// Calls [findBuildConfigOverrides], converting parse failures to
+/// [BuildConfigParseException].
+Future<BuiltMap<String, BuildConfig>> _findBuildConfigOverrides({
+  required BuildPackages buildPackages,
+  required ReaderWriter readerWriter,
+  required String? configKey,
+}) async {
+  try {
+    return await findBuildConfigOverrides(
+      buildPackages: buildPackages,
+      readerWriter: readerWriter,
+      configKey: configKey,
+    );
+  } on ArgumentError // ignore: avoid_catching_errors
+  catch (e) {
+    throw BuildConfigParseException(
+      buildPackages.outputRoot,
+      e.toString(),
+      description: 'build config override',
+    );
+  }
+}
+
 class BuildConfigParseException implements Exception {
   final String packageName;
   final String message;
+  final String description;
 
-  BuildConfigParseException(this.packageName, this.message);
+  BuildConfigParseException(
+    this.packageName,
+    this.message, {
+    this.description = '`build.yaml`',
+  });
 
   @override
   String toString() =>
-      'Failed to parse `build.yaml` for $packageName: $message';
+      'Failed to parse $description for $packageName: $message';
 }
 
 /// Returns the [sources] are not included in any [targets].
@@ -300,11 +328,36 @@ Iterable<AssetId> _missingSources(
   Iterable<AssetId> sources,
 ) => sources.where((s) => !targets.any((t) => t.matchesSource(s)));
 
+/// Finds and parses build config overrides.
+///
+/// If [skipInvalid], overrides that fail to parse are left out: a later load
+/// without [skipInvalid] logs the error.
 Future<BuiltMap<String, BuildConfig>> findBuildConfigOverrides({
   required BuildPackages buildPackages,
   required ReaderWriter? readerWriter,
   required String? configKey,
+  bool skipInvalid = false,
 }) async {
+  BuildConfig? parse(
+    String packageName,
+    BuildPackage buildPackage,
+    String yaml,
+    AssetId id,
+  ) {
+    try {
+      return BuildConfig.parse(
+        packageName,
+        buildPackage.dependencies,
+        yaml,
+        configYamlPath: id.path,
+      );
+    } on ArgumentError // ignore: avoid_catching_errors
+    catch (_) {
+      if (skipInvalid) return null;
+      rethrow;
+    }
+  }
+
   final configs = <String, BuildConfig>{};
   final outputRoot = buildPackages.outputRoot;
   final configFiles = readerWriter!.assetFinder.find(
@@ -324,13 +377,8 @@ Future<BuiltMap<String, BuildConfig>> findBuildConfigOverrides({
       continue;
     }
     final yaml = await readerWriter.readAsString(id);
-    final config = BuildConfig.parse(
-      packageName,
-      buildPackage.dependencies,
-      yaml,
-      configYamlPath: id.path,
-    );
-    configs[packageName] = config;
+    final config = parse(packageName, buildPackage, yaml, id);
+    if (config != null) configs[packageName] = config;
   }
   if (configKey != null) {
     final id = AssetId(outputRoot, 'build.$configKey.yaml');
@@ -339,12 +387,8 @@ Future<BuiltMap<String, BuildConfig>> findBuildConfigOverrides({
       throw const CannotBuildException();
     }
     final yaml = await readerWriter.readAsString(id);
-    final config = BuildConfig.parse(
-      outputRoot,
-      buildPackages[outputRoot]!.dependencies,
-      yaml,
-      configYamlPath: id.path,
-    );
+    final config = parse(outputRoot, buildPackages[outputRoot]!, yaml, id);
+    if (config == null) return configs.build();
     if (config.builderDefinitions.isNotEmpty) {
       buildLog.warning(
         'Ignoring `builders` configuration in `build.$configKey.yaml` - '
