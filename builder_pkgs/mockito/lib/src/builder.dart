@@ -191,26 +191,22 @@ $rawOutput
     final librariesWithTypes = <LibraryElement>{};
 
     void addTypesFrom(analyzer.DartType type) {
-      // Prevent infinite recursion.
-      if (seenTypes.contains(type)) {
-        if (type.alias != null) {
-          // To check for duplicate typdefs that have different names
-          type.alias!.element.accept(typeVisitor);
-        }
-        return;
+      // Types compare equal regardless of alias, so a type already seen may
+      // still bring a new alias. This also finds duplicate typedefs that have
+      // different names.
+      if (type.alias case final alias?) {
+        librariesWithTypes.add(alias.element.library);
+        alias.element.accept(typeVisitor);
+        alias.typeArguments.forEach(addTypesFrom);
       }
-      seenTypes.add(type);
+
+      // Prevent infinite recursion.
+      if (!seenTypes.add(type)) return;
 
       if (type.element?.library case final library?) {
         librariesWithTypes.add(library);
       }
-      if (type.alias?.element.library case final library?) {
-        librariesWithTypes.add(library);
-      }
-
       type.element?.accept(typeVisitor);
-      type.alias?.element.accept(typeVisitor);
-      type.alias?.typeArguments.forEach(addTypesFrom);
       switch (type) {
         case final analyzer.InterfaceType interface:
           interface.typeArguments.forEach(addTypesFrom);

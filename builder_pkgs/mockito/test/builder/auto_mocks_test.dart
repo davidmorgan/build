@@ -3592,6 +3592,59 @@ void main() {
     );
   });
 
+  test('imports a type used only as an unused type alias argument of a '
+      'supertype', () async {
+    await expectSingleNonNullableOutput(
+      dedent(r'''
+      typedef Fn<T> = void Function();
+      abstract class Box<T> {
+        T get value;
+      }
+      abstract class Foo implements Box<Fn<Qux>> {}
+      class Qux {}
+      '''),
+      _containsAllOf('Fn<_i2.Qux>'),
+    );
+  });
+
+  test('imports a type used only as an unused type alias argument of a '
+      'supertype, after the same function type without the alias', () async {
+    await expectSingleNonNullableOutput(
+      dedent(r'''
+      typedef Fn<T> = void Function();
+      abstract class Pair<A, B> {
+        A get a;
+        B get b;
+      }
+      abstract class Foo implements Pair<void Function(), Fn<Qux>> {}
+      class Qux {}
+      '''),
+      _containsAllOf('Fn<_i2.Qux>'),
+    );
+  });
+
+  test('imports the library of a function type alias first seen after the '
+      'same function type without the alias', () async {
+    await testWithNonNullable({
+      ...annotationsAsset,
+      ...simpleTestAsset,
+      'foo|lib/foo.dart': '''
+      import 'fn.dart';
+      abstract class Pair<A, B> {
+        A get a;
+        B get b;
+      }
+      abstract class Foo implements Pair<void Function(), Fn<int>> {}
+      ''',
+      'foo|lib/fn.dart': '''
+      typedef Fn<T> = void Function();
+      ''',
+    });
+    final mocksAsset = AssetId('foo', 'test/foo_test.mocks.dart');
+    final mocksContent = readerWriter.testing.readString(mocksAsset);
+    expect(mocksContent, contains("import 'package:foo/fn.dart' as _i"));
+  });
+
   test('generates a fake of a subclass for a sealed return type', () async {
     await expectSingleNonNullableOutput(
       dedent(r'''

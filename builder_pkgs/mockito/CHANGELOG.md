@@ -1,3 +1,9 @@
+## 5.9.2-wip
+
+* Fix "Asset URI is missing" for a type used only as a type argument of a
+  function type alias, when the same function type was already seen without
+  the alias.
+
 ## 5.9.1
 
 * Fix "Asset URI is missing" when a mocked member returns a `sealed` class
