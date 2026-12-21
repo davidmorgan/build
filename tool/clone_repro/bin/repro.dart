@@ -25,6 +25,7 @@ Future<void> main(List<String> args) async {
     print('event: $e');
     events.add(e);
   });
+  watched.watch(recursive: true).listen((e) => print('raw dart:io event: $e'));
   await watcher.ready;
   await Future<void>.delayed(const Duration(seconds: 2));
   events.clear();
