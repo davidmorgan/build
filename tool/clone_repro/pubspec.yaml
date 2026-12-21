@@ -1,0 +1,6 @@
+name: clone_repro
+publish_to: none
+environment:
+  sdk: ^3.4.0
+dependencies:
+  watcher: ^1.2.1
