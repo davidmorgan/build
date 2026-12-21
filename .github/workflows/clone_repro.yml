@@ -11,11 +11,12 @@ permissions:
 
 jobs:
   repro:
-    name: "repro; ${{ matrix.sdk }}"
-    runs-on: macos-latest
+    name: "repro; ${{ matrix.os }}; ${{ matrix.sdk }}"
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [macos-latest, macos-15-intel]
         sdk: [3.15.0-210.0.dev, 3.15.0-253.0.dev]
     steps:
       - uses: dart-lang/setup-dart@e51d8e571e22473a2ddebf0ef8a2123f0ab2c02c
