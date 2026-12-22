@@ -11,6 +11,8 @@ import 'package:package_config/package_config.dart' show PackageConfig;
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 
+import '../../bootstrap/processes.dart';
+import 'analysis_cache.dart';
 import 'analysis_driver_filesystem.dart';
 import 'analysis_driver_model.dart';
 
@@ -23,6 +25,7 @@ AnalysisDriverForPackageBuild analysisDriver(
   String sdkSummaryPath,
   PackageConfig packageConfig,
 ) {
+  final sdkSummaryBytes = File(sdkSummaryPath).readAsBytesSync();
   return createAnalysisDriver(
     analysisOptions: analysisOptions,
     packages: _buildAnalyzerPackages(
@@ -31,7 +34,15 @@ AnalysisDriverForPackageBuild analysisDriver(
     ),
     resourceProvider: analysisDriverModel.filesystem,
     fileContentCache: analysisDriverModel.filesystem,
-    sdkSummaryBytes: File(sdkSummaryPath).readAsBytesSync(),
+    sdkSummaryBytes: sdkSummaryBytes,
+    // Not for tests that use `build_test`: they run in many isolates of one
+    // process, and the cache is only safe for use by one of them.
+    byteStore: ChildProcess.isRunning
+        ? AnalysisCache.open(
+            sdkSummaryPath: sdkSummaryPath,
+            sdkSummaryBytes: sdkSummaryBytes,
+          )?.byteStore
+        : null,
     uriResolvers: [analysisDriverModel.filesystem],
   );
 }

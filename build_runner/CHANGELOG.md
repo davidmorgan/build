@@ -1,3 +1,8 @@
+## 2.18.0-wip
+
+- Prototype: keep analyzer results on disk, so builds after the first don't
+  analyze unchanged dependencies such as Flutter again.
+
 ## 2.17.2
 
 - Fix package resolution with analyzer 14.8 by exposing the resource provider

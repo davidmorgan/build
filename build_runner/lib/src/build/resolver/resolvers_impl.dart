@@ -18,6 +18,7 @@ import '../../logging/build_log.dart';
 import '../build_step_impl.dart';
 import '../builder_filesystem.dart';
 import '../library_cycle_graph/phased_asset_deps.dart';
+import 'analysis_cache.dart';
 import 'analysis_driver.dart';
 import 'analysis_driver_model.dart';
 import 'build_resolver.dart';
@@ -118,6 +119,7 @@ class ResolversImpl implements Resolvers {
   /// Or if none was taken, does nothing.
   @override
   void reset() {
+    AnalysisCache.flush();
     _analysisDriverModel.endBuildAndUnlock();
   }
 }
