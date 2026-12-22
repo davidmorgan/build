@@ -53,10 +53,12 @@ class BuildRunnerCommandLine {
   final bool? forceJit;
   final String? hostname;
   final BuiltList<String>? jitVmArgs;
+  final bool? keepRunning;
   final bool? liveReload;
   final bool? logRequests;
   final BuiltList<String>? outputs;
   final bool? release;
+  final bool? server;
   final bool? symlink;
   final bool? verbose;
   final bool? verboseDurations;
@@ -106,10 +108,12 @@ class BuildRunnerCommandLine {
       forceJit = argResults.boolNamed(forceJitOption),
       hostname = argResults.stringNamed(hostnameOption),
       jitVmArgs = argResults.listNamed(dartJitVmArgOption),
+      keepRunning = argResults.boolNamed(keepRunningOption),
       liveReload = argResults.boolNamed(liveReloadOption),
       logRequests = argResults.boolNamed(logRequestsOption),
       outputs = argResults.listNamed(outputOption),
       release = argResults.boolNamed(releaseOption),
+      server = argResults.boolNamed(serverOption),
       symlink = argResults.boolNamed(symlinkOption),
       verbose = argResults.boolNamed(verboseOption),
       verboseDurations = argResults.boolNamed(verboseDurationsOption),
@@ -173,9 +177,11 @@ const forceJitOption = 'force-jit';
 const dartAotPerfOption = 'dart-aot-perf';
 const dartJitVmArgOption = 'dart-jit-vm-arg';
 const hostnameOption = 'hostname';
+const keepRunningOption = 'keep-running';
 const liveReloadOption = 'live-reload';
 const logRequestsOption = 'log-requests';
 const outputOption = 'output';
+const serverOption = 'server';
 const releaseOption = 'release';
 const symlinkOption = 'symlink';
 const verboseDurationsOption = 'verbose-durations';
@@ -231,6 +237,16 @@ abstract class _Command<T> extends Command<T> {
 class _Build extends _Command<BuildRunnerCommandLine> {
   _Build() {
     addBuildArgs(argParser, symlinksDefault: false, supportWorkspace: true);
+    argParser.addFlag(
+      keepRunningOption,
+      negatable: false,
+      help:
+          'Leaves a process running so the next build with this option is '
+          'faster. It exits when idle, on `build_runner stop`, or when another '
+          'build_runner command needs to run.',
+    );
+    // For the process left running by `--keep-running`.
+    argParser.addFlag(serverOption, negatable: false, hide: true);
   }
 
   /// Adds args common to all build commands to [argParser].

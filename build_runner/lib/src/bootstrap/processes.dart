@@ -81,6 +81,28 @@ class ParentProcess {
           );
   }
 
+  static _InputForwarder? _inputForwarder;
+
+  /// Receives stdout of child processes that are sent a message.
+  static void Function(String) output = stdout.write;
+
+  /// Receives stderr of child processes that are sent a message.
+  static void Function(String) errorOutput = stderr.write;
+
+  /// Forwards [input] to child processes that are sent a message, starting
+  /// after the message.
+  ///
+  /// The child receives it via [ChildProcess.inputLines].
+  static void forwardInput(Stream<String> input) {
+    _inputForwarder = _InputForwarder(input);
+  }
+
+  /// Stops [forwardInput].
+  static Future<void> stopForwardingInput() async {
+    await _inputForwarder?.close();
+    _inputForwarder = null;
+  }
+
   static Future<RunAndSendResult> _runAndSend({
     required String executable,
     required List<String> arguments,
@@ -97,17 +119,17 @@ class ParentProcess {
       if (!exiting && string.contains(_sentinel)) {
         exiting = true;
         final index = string.indexOf(_sentinel);
-        stdout.write(string.substring(0, index));
+        output(string.substring(0, index));
         string = string.substring(index + 1);
       }
       if (exiting) {
         receiveBuffer.write(string);
       } else {
-        stdout.write(string);
+        output(string);
       }
     });
     process.stderr.transform(utf8.decoder).listen((string) {
-      stderr.write(string);
+      errorOutput(string);
     });
 
     // Send `message` to the child process over its stdin.
@@ -123,6 +145,7 @@ class ParentProcess {
     try {
       process.stdin.write(message);
       process.stdin.write(_sentinel);
+      _inputForwarder?.start(process.stdin);
     } catch (_) {
       // Writes can fail if the child process exits too quickly due to an error.
       // Just continue: the child process output and exit code signal what
@@ -130,6 +153,7 @@ class ParentProcess {
     }
 
     final exitCode = await process.exitCode;
+    _inputForwarder?.stop();
 
     return RunAndSendResult(
       exitCode: exitCode,
@@ -241,6 +265,14 @@ class ChildProcess {
     );
   }
 
+  static final StreamController<String> _inputController = StreamController();
+
+  /// Lines of input after the message sent from the parent process.
+  ///
+  /// Empty unless the parent process called [ParentProcess.forwardInput].
+  static Stream<String> get inputLines =>
+      _inputController.stream.transform(const LineSplitter());
+
   /// Receives the message sent from the parent process.
   @visibleForTesting
   static Future<String> receive() async {
@@ -249,12 +281,21 @@ class ChildProcess {
     final receiveBuffer = StringBuffer();
     final completer = Completer<void>();
     stdin.transform(utf8.decoder).listen((string) {
-      if (string.contains(_sentinel)) {
-        receiveBuffer.write(string.substring(0, string.indexOf(_sentinel)));
+      if (!completer.isCompleted) {
+        final index = string.indexOf(_sentinel);
+        if (index == -1) {
+          receiveBuffer.write(string);
+          return;
+        }
+        receiveBuffer.write(string.substring(0, index));
         completer.complete();
-      } else {
-        receiveBuffer.write(string);
+        string = string.substring(index + 1);
       }
+      // What follows is forwarded input, ended by another sentinel.
+      if (_inputController.isClosed) return;
+      final end = string.indexOf(_sentinel);
+      _inputController.add(end == -1 ? string : string.substring(0, end));
+      if (end != -1) unawaited(_inputController.close());
     });
     await completer.future;
     return receiveBuffer.toString();
@@ -294,3 +335,39 @@ class ChildProcess {
 // A code in the "private use" Unicode area, so it should not be in any log
 // messages.
 final String _sentinel = '\uf8ff';
+
+/// Forwards input to one child process at a time.
+///
+/// Input that arrives when there is no child is kept for the next one.
+class _InputForwarder {
+  final StringBuffer _pending = StringBuffer();
+  IOSink? _sink;
+  bool _ended = false;
+  late final StreamSubscription<String> _subscription;
+
+  _InputForwarder(Stream<String> input) {
+    _subscription = input.listen(
+      _add,
+      onDone: () {
+        _ended = true;
+        _add(_sentinel);
+      },
+    );
+  }
+
+  void _add(String string) => (_sink ?? _pending).write(string);
+
+  Future<void> close() => _subscription.cancel();
+
+  void start(IOSink sink) {
+    _sink = sink;
+    sink.write(_pending);
+    _pending.clear();
+  }
+
+  void stop() {
+    _sink = null;
+    // The next child also needs to know.
+    if (_ended && _pending.isEmpty) _pending.write(_sentinel);
+  }
+}

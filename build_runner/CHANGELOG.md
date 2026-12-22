@@ -1,3 +1,8 @@
+## 2.18.0-wip
+
+- Prototype: `build --keep-running` leaves a process running so that the next
+  build is faster.
+
 ## 2.17.2
 
 - Fix package resolution with analyzer 14.8 by exposing the resource provider

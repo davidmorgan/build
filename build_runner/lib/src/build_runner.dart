@@ -20,6 +20,8 @@ import 'build_plan/builder_factories.dart';
 import 'build_runner_command_line.dart';
 import 'commands/build_command.dart';
 import 'commands/build_runner_command.dart';
+import 'commands/build_server.dart';
+import 'commands/build_server_output.dart';
 import 'commands/clean_command.dart';
 import 'commands/daemon_command.dart';
 import 'commands/daemon_options.dart';
@@ -60,6 +62,9 @@ class BuildRunner {
       return ExitCode.usage.code;
     } on CannotBuildException {
       // A message should have already been logged.
+      if (builderFactories == null && (commandLine.server ?? false)) {
+        BuildServerOutput.result(success: false);
+      }
       return ExitCode.config.code;
     }
   }
@@ -93,6 +98,12 @@ class BuildRunner {
       p.current,
       buildWorkspace: commandLine.workspace ?? false,
     );
+    if (builderFactories == null && (commandLine.keepRunning ?? false)) {
+      return await BuildClient(
+        buildPaths: buildPaths,
+        arguments: arguments,
+      ).build();
+    }
     if (builderFactories == null && commandLine.type != CommandType.daemon) {
       await buildProcessState.takeLock(buildPaths);
     }
@@ -106,10 +117,16 @@ class BuildRunner {
     }
 
     if (commandLine.type.requiresBuilders && builderFactories == null) {
-      return await _runWithBuilders(
+      Future<int> runWithBuilders() => _runWithBuilders(
         buildPaths: buildPaths,
         compileStrategy: commandLine.compileStrategy,
       );
+      return commandLine.server ?? false
+          ? await BuildServer(
+              buildPaths,
+              runWithBuilders,
+            ).run(arguments.toList())
+          : await runWithBuilders();
     }
 
     final removedOptionsUsed = commandLine.removedOptionsUsed;
@@ -131,6 +148,7 @@ class BuildRunner {
             currentPackage: currentPackage,
             buildPaths: buildPaths,
           ),
+          server: commandLine.server ?? false,
         );
 
       case CommandType.clean:
@@ -217,6 +235,7 @@ class BuildRunner {
       b.mode = commandLine.type.buildLogMode;
       b.verbose = commandLine.verbose;
       b.verboseDurations = commandLine.verboseDurations;
+      if (commandLine.server ?? false) b.onLog = BuildServerOutput.log;
     });
 
     final bootstrapper = Bootstrapper(
