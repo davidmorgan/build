@@ -1,3 +1,7 @@
+## 2.18.0-wip
+
+- Prototype: `build --json` writes output for tools: one JSON object per line.
+
 ## 2.17.2
 
 - Fix package resolution with analyzer 14.8 by exposing the resource provider

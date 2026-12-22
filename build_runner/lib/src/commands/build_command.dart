@@ -14,16 +14,19 @@ import '../build_plan/build_spec.dart';
 import '../build_plan/builder_factories.dart';
 import '../build_plan/testing_overrides.dart';
 import '../logging/build_log.dart';
+import '../logging/json_output.dart';
 import 'build_runner_command.dart';
 
 class BuildCommand implements BuildRunnerCommand {
   final BuilderFactories builderFactories;
   final BuildOptions buildOptions;
+  final bool json;
   final TestingOverrides testingOverrides;
 
   BuildCommand({
     required this.builderFactories,
     required this.buildOptions,
+    this.json = false,
     this.testingOverrides = const TestingOverrides(),
   });
 
@@ -33,6 +36,14 @@ class BuildCommand implements BuildRunnerCommand {
 
   Future<int> _run() async {
     final result = await build();
+    // For `buildScriptChanged` the parent process runs the command again.
+    if (json && result.failureType != FailureType.buildScriptChanged) {
+      JsonOutput.result(
+        success: result.status == BuildStatus.success,
+        errors: result.errors,
+        outputs: result.outputs.map((id) => id.uri),
+      );
+    }
     if (result.status == BuildStatus.success) {
       return ExitCode.success.code;
     } else {
@@ -45,7 +56,7 @@ class BuildCommand implements BuildRunnerCommand {
       b.mode = BuildLogMode.build;
       b.verbose = buildOptions.verbose;
       b.verboseDurations = buildOptions.verboseDurations;
-      b.onLog = testingOverrides.onLog;
+      b.onLog = json ? JsonOutput.log : testingOverrides.onLog;
     });
 
     final buildSpec = await BuildSpec.load(

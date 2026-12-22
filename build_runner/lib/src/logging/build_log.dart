@@ -18,6 +18,7 @@ import 'ansi_buffer.dart';
 import 'build_log_configuration.dart';
 import 'build_log_logger.dart';
 import 'build_log_messages.dart';
+import 'json_output.dart';
 import 'log_display.dart';
 import 'timed_activities.dart';
 
@@ -306,6 +307,11 @@ class BuildLog {
       }
     }
 
+    if (JsonOutput.enabled) {
+      if (firstTick) JsonOutput.compiling();
+      return;
+    }
+
     if (_shouldShowProgressNow || firstTick || lastTick) {
       if (_display.displayingBlocks) {
         _display.block(render());
@@ -404,6 +410,15 @@ class BuildLog {
 
   /// Displays the current progress for [phaseName].
   void _displayProgress(String phaseName) {
+    if (JsonOutput.enabled) {
+      final progress = _phaseProgress[phaseName]!;
+      JsonOutput.building(
+        builder: phaseName,
+        done: progress.runCount,
+        total: progress.inputs,
+      );
+      return;
+    }
     if (_display.displayingBlocks) {
       _display.block(render());
     } else {

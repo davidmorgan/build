@@ -53,6 +53,7 @@ class BuildRunnerCommandLine {
   final bool? forceJit;
   final String? hostname;
   final BuiltList<String>? jitVmArgs;
+  final bool? json;
   final bool? liveReload;
   final bool? logRequests;
   final BuiltList<String>? outputs;
@@ -106,6 +107,7 @@ class BuildRunnerCommandLine {
       forceJit = argResults.boolNamed(forceJitOption),
       hostname = argResults.stringNamed(hostnameOption),
       jitVmArgs = argResults.listNamed(dartJitVmArgOption),
+      json = argResults.boolNamed(jsonOption),
       liveReload = argResults.boolNamed(liveReloadOption),
       logRequests = argResults.boolNamed(logRequestsOption),
       outputs = argResults.listNamed(outputOption),
@@ -173,6 +175,7 @@ const forceJitOption = 'force-jit';
 const dartAotPerfOption = 'dart-aot-perf';
 const dartJitVmArgOption = 'dart-jit-vm-arg';
 const hostnameOption = 'hostname';
+const jsonOption = 'json';
 const liveReloadOption = 'live-reload';
 const logRequestsOption = 'log-requests';
 const outputOption = 'output';
@@ -231,6 +234,13 @@ abstract class _Command<T> extends Command<T> {
 class _Build extends _Command<BuildRunnerCommandLine> {
   _Build() {
     addBuildArgs(argParser, symlinksDefault: false, supportWorkspace: true);
+    argParser.addFlag(
+      jsonOption,
+      negatable: false,
+      help:
+          'Writes output for tools: one JSON object per line, ending with the '
+          'result of the build.',
+    );
   }
 
   /// Adds args common to all build commands to [argParser].

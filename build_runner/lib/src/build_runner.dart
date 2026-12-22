@@ -33,6 +33,7 @@ import 'commands/test_options.dart';
 import 'commands/watch_command.dart';
 import 'exceptions.dart';
 import 'logging/build_log.dart';
+import 'logging/json_output.dart';
 
 /// The `build_runner` tool.
 class BuildRunner {
@@ -50,24 +51,41 @@ class BuildRunner {
     try {
       return await _runOrThrow();
     } on UsageException catch (e) {
+      if (_jsonRequested) {
+        JsonOutput.result(success: false, errors: [e.message]);
+        return ExitCode.usage.code;
+      }
       print(ansi.red.wrap(e.message));
       print('');
       print(e.usage);
       return ExitCode.usage.code;
     } on ArgumentError // ignore: avoid_catching_errors
     catch (e) {
+      if (_jsonRequested) {
+        JsonOutput.result(success: false, errors: ['$e']);
+        return ExitCode.usage.code;
+      }
       print(ansi.red.wrap(e.toString()));
       return ExitCode.usage.code;
     } on CannotBuildException {
       // A message should have already been logged.
+      if (builderFactories == null && (commandLine.json ?? false)) {
+        JsonOutput.result(success: false);
+      }
       return ExitCode.config.code;
     }
   }
+
+  /// Whether `--json` was passed, even if the command line is not valid.
+  bool get _jsonRequested => arguments.contains('--$jsonOption');
 
   Future<int> _runOrThrow() async {
     final maybeCommandLine = await BuildRunnerCommandLine.parse(arguments);
     if (maybeCommandLine == null) return ExitCode.success.code;
     commandLine = maybeCommandLine;
+    if (commandLine.json ?? false) {
+      JsonOutput.enable(isOuterProcess: builderFactories == null);
+    }
 
     // Option parsing depends on the package name in `pubspec.yaml`.
     // Fortunately, `dart run build_runner` checks that `pubspec.yaml` is
@@ -131,6 +149,7 @@ class BuildRunner {
             currentPackage: currentPackage,
             buildPaths: buildPaths,
           ),
+          json: commandLine.json ?? false,
         );
 
       case CommandType.clean:
@@ -217,6 +236,7 @@ class BuildRunner {
       b.mode = commandLine.type.buildLogMode;
       b.verbose = commandLine.verbose;
       b.verboseDurations = commandLine.verboseDurations;
+      if (commandLine.json ?? false) b.onLog = JsonOutput.log;
     });
 
     final bootstrapper = Bootstrapper(
